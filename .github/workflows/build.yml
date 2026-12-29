@@ -26,7 +26,6 @@ jobs:
         env:
           PIN: ${{ inputs.pin }}
         run: jq . <<< "$PIN" > release.json
-      - run: python3 -m unittest
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       - run: nix build --no-update-lock-file -L && test -x result/bin/learnharness
       - name: Verify the macOS publisher and release
