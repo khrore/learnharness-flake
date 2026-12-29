@@ -21,12 +21,28 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       - name: Use the candidate release
         if: inputs.pin != ''
         env:
           PIN: ${{ inputs.pin }}
         run: jq . <<< "$PIN" > release.json
+      - run: python3 -m unittest
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       - run: nix build --no-update-lock-file -L && test -x result/bin/learnharness
-      - if: runner.os == 'macOS'
-        run: codesign --verify --deep --strict result/Applications/LearnHarness.app
+      - name: Verify the macOS publisher and release
+        if: runner.os == 'macOS'
+        env:
+          BUNDLE_ID: com.learnharness.LearnHarness
+          TEAM_ID: JS6XN22HY6
+        run: |
+          app=result/Applications/LearnHarness.app
+          plist="$app/Contents/Info.plist"
+          codesign --verify --deep --strict "$app"
+          # Apple TN3127: require the Developer ID chain and team on the outer app.
+          codesign --verify -R="anchor apple generic
+            and identifier \"$BUNDLE_ID\"
+            and certificate 1[field.1.2.840.113635.100.6.2.6]
+            and certificate leaf[field.1.2.840.113635.100.6.1.13]
+            and certificate leaf[subject.OU] = \"$TEAM_ID\"" "$app"
+          test "$(plutil -extract CFBundleIdentifier raw -o - "$plist")" = "$BUNDLE_ID"
+          test "$(plutil -extract CFBundleShortVersionString raw -o - "$plist")" = "$(jq -er .version release.json)"
