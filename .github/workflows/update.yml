@@ -1,0 +1,50 @@
+name: Update LearnHarness
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions: { contents: read }
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      pin: ${{ steps.latest.outputs.pin }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Check the latest stable release
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/amosblomqvist/learnharness/releases/latest | python3 update.py
+          if ! git diff --quiet -- release.json; then
+            echo "pin=$(jq -c . release.json)" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: check
+    if: needs.check.outputs.pin != ''
+    uses: ./.github/workflows/build.yml
+    with:
+      pin: ${{ needs.check.outputs.pin }}
+
+  publish:
+    needs: [check, build]
+    if: github.ref == 'refs/heads/main' && needs.check.outputs.pin != ''
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Commit the tested release
+        env:
+          PIN: ${{ needs.check.outputs.pin }}
+        run: |
+          jq . <<< "$PIN" > release.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "learnharness: update to $(jq -r .version release.json)" -- release.json
+          git push origin HEAD:main

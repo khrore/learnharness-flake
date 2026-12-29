@@ -1,0 +1,32 @@
+name: Build LearnHarness
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+    inputs:
+      pin:
+        description: Candidate release.json to build instead of the checked-in release
+        type: string
+
+permissions: { contents: read }
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-26]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - name: Use the candidate release
+        if: inputs.pin != ''
+        env:
+          PIN: ${{ inputs.pin }}
+        run: jq . <<< "$PIN" > release.json
+      - run: nix build --no-update-lock-file -L && test -x result/bin/learnharness
+      - if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict result/Applications/LearnHarness.app
