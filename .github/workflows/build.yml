@@ -16,7 +16,7 @@ jobs:
   build:
     strategy:
       matrix:
-        os: [ubuntu-24.04, macos-26]
+        os: [ubuntu-slim, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,6 +27,9 @@ jobs:
           PIN: ${{ inputs.pin }}
         run: jq . <<< "$PIN" > release.json
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          enable_kvm: false
+          install_options: ${{ runner.os == 'Linux' && '--no-daemon' || '' }}
       - run: nix build --no-update-lock-file -L && test -x result/bin/learnharness
       - name: Verify the macOS publisher and release
         if: runner.os == 'macOS'
